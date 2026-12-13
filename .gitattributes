@@ -1,0 +1,7 @@
+# Keep shell launchers executable and LF-safe when checked out on macOS/Linux.
+*.sh text eol=lf
+*.command text eol=lf
+# Windows launchers should keep native CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

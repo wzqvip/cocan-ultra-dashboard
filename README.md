@@ -200,10 +200,44 @@ node server.mjs --host cp02-<PSN>.local
 打开 <http://127.0.0.1:8787>。默认端口是 8787；如果被占用或落在 Windows 保留端口段，
 会自动顺延到下一个可用端口并在终端打印实际地址。
 
-Windows 也可以双击 `start.bat`（可带参数：`start.bat --host 192.168.1.20`）。
-macOS / Linux 用 `./start.sh`。
+### 一键启动
 
-**不知道设备地址？** 直接 `node server.mjs` 启动，打开页面后会自动扫描局域网；
+| 平台 | 脚本 |
+| --- | --- |
+| Windows 双击 / CMD | `start.bat` |
+| Windows PowerShell | `start-powershell.cmd`（自动绕过执行策略，推荐）或 `start.ps1` |
+| macOS 双击 | `start-mac.command` |
+| macOS / Linux 终端 | `./start.sh` |
+
+这些脚本会检查 Node.js 18+，然后启动本地代理；默认地址都是
+**<http://127.0.0.1:8787>**。
+
+```bat
+:: Windows：指定设备 / 手机访问
+start.bat --host cp02-<PSN>.local
+start.bat --host cp02-<PSN>.local --lan
+```
+
+```bash
+# macOS / Linux：指定设备 / 手机访问
+./start.sh --host cp02-<PSN>.local
+./start.sh --host cp02-<PSN>.local --lan
+```
+
+macOS 第一次双击 `.command` 如果被 Gatekeeper 拦住，右键 → 打开；或在终端执行：
+
+```bash
+chmod +x start.sh start-mac.command
+./start-mac.command
+```
+
+PowerShell 也可以直接：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start.ps1 --host cp02-<PSN>.local
+```
+
+**不知道设备地址？** 直接双击启动脚本，打开页面后会自动扫描局域网；
 在“设备”弹窗里选择发现的小电拼即可。也可以手动输入 IP、mDNS 主机名，或一次勾选多台
 进入 **多台监看**（2 台就是 P0–P9，N 台依此类推）。
 
@@ -445,7 +479,8 @@ GitHub Pages，没有构建步骤。Pages 上的页面会自动进入**演示模
 │   ├── LOCAL-CONNECTION.md    # Pages + Chrome LNA / CORS / 本地代理（?local=1）
 │   ├── MQTT-AND-LICENSING.md  # MQTT broker / MCP / feature bit 实测
 │   └── screenshots/           # README 截图（演示数据）
-├── start.bat / start.sh
+├── start.bat / start-powershell.cmd / start.ps1
+├── start.sh / start-mac.command
 └── .github/workflows/pages.yml
 ```
 
