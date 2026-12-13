@@ -63,6 +63,7 @@
 | 扫描结果 | 按设备实际 `device_model` 返回，不再硬编码 Ultra |
 | 能力说明 | MCP 不按型号锁；本地 MQTT / PD 详情按 license feature bit 说明 |
 | 对比弹窗 | 同时保存 Pro 和 Ultra 后，设备菜单出现「对比 Pro / Ultra」，列出实测硬件/颜色/固件/功率和官方差异 |
+| Ultra 设备识别 | Ultra 端口卡显示电量 chip；端口详情显示电量/健康/状态/温度/VID/线材，Pro 隐藏 |
 
 ---
 
@@ -81,6 +82,27 @@
 **关键结论：MCP/龙虾服务不是 Ultra 专属**；官方表里两者都支持。
 自定义 MQTT broker、`/metrics.json` PD 详情等由 **license feature bit** 控制，
 更接近 Ultra/糖码能力，而不是简单的 `device_model` 判断。
+
+### 2.1 Ultra 专属：设备识别 / 电量
+
+当前的看板把 **充电设备电量/健康度/线材识别** 作为 Ultra 专属 UI：
+
+- 门控条件：`device.device.model === "ultra"`；Pro 不渲染该区块，端口卡也不显示电量 chip。
+- 数据来源：`/metrics.json` 端口上的 `pd_status`；需要接上支持 PD Battery 信息的设备。
+- 展示内容：
+  - 设备电量：`battery_present_capacity / battery_last_full_charge_capacity`
+  - 电池健康：`battery_last_full_charge_capacity / battery_design_capacity`
+  - 电池状态：`battery_status`（0 充电 / 1 放电 / 2 空闲）
+  - 电池温度：`status_temperature`
+  - 设备 VID/PID：`manufacturer_vid` / `manufacturer_pid`
+  - 线材/协议：`pps_charging_supported`、`cable_usb_highest_speed`、`has_emarker`、
+    `cable_max_vbus_voltage`、`cable_max_vbus_current`
+  - 容量原始值：`battery_present_capacity / battery_last_full_charge_capacity`（不猜单位，百分比由比值计算）
+- 空载/没有 `pd_status` 时，Ultra 详情显示“连接支持 PD 电池信息的设备后显示……”的提示。
+- 演示模式 `?demo=2` 的 Ultra 带有合成电池数据，用于验证 UI 和门控；不是真实设备读数。
+
+> 截至 2026-12，Pro 实测 `pd_status=null`；Ultra 实机读取时 5 口空载，所以真实带载电池数据尚未验证。
+> UI 门控依据型号；如果将来 Pro 通过 license 开放相同字段，需要改为按 feature/license 判断。
 
 ---
 
@@ -133,6 +155,7 @@ Pro 可通过糖码升级；升级后 feature bit/型号可能变化，需要重
 
 > “测试了 CP-02”现在包含 **CP-02 Pro / 2.2.0** 和 **CP-02 Ultra / 2.2.0**；
 > Ultra 只验证了身份、空载快照和 UI，不声称 Premium Kit 功能已实测。
+> Ultra 电量 UI 目前用合成演示数据验证；真实带载数据待补测。
 
 ---
 

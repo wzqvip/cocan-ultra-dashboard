@@ -106,6 +106,11 @@ HTTP 端点的细节；数据层负责把设备的 `/metrics.json`、Prometheus 
 - Prometheus 模式没有累计电量/充电时长/PD 详情，对应字段为 `null`，
   `capabilities.energy=false`，前端应显示「该数据源不提供」而不是 0。
 - 端口顺序固定 `[0,1,2,3,4]`，名称固定 `A, C1, C2, C3, C4`；不要按功率重排。
+- `pdStatus` 为 `null` 或固件 `ClientPDStatus` 对象；Ultra 专属 UI 会读取：
+  `battery_design_capacity`、`battery_last_full_charge_capacity`、`battery_present_capacity`、
+  `has_battery`、`battery_status`、`status_temperature`、`manufacturer_vid/pid`、
+  `cable_vid/pid`、`cable_usb_highest_speed`、`cable_max_vbus_voltage/current`、`has_emarker`、
+  `pps_charging_supported`。百分比用容量比值计算，不推断原始容量单位；Pro 上实测为 `null`。
 - `state` 原样保留固件值：`ACTIVE`（端口开启、未插设备）、`ATTACHED`（已插入）、
   `INACTIVE`、`BOOTING`、`DETACHING`、`OPENING`、`CLOSING`、`OVER_TEMP_WARNING`、
   `OVER_TEMP_ALERT`、`COOLING`、`CHECKING`、`RECOVERING`、`DEAD`、`LIMITED_POWER`。

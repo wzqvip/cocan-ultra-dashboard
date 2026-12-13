@@ -140,11 +140,30 @@ Ultra 多了 Premium Kit、状态屏颜色和 SKU 权益；**龙虾服务 / MCP 
 | 固件 / MCU / FPGA | 2.2.0 / 0.3.36 / 0.2.9 | 相同 |
 | 端口 / 标称 | 5 口 / 160W | 相同 |
 | 空载 `/metrics.json` `pd_status` | null | null（未接负载，不能据此判断带载能力） |
+| 设备电量 / 健康度 | —（Pro 不显示） | Ultra 专属；`pd_status` 有电池数据时显示 |
 
 两款设备都支持 `device_model` 自动识别、Pro/Ultra 徽标和多台混用。设备菜单里加入一台 Pro 和一台 Ultra 后，
 底部会出现 **「对比 Pro / Ultra」**，同时列出本机实测项和官方差异：
 
 ![Pro / Ultra 对比](docs/screenshots/compare.png)
+
+### Ultra 专属：设备识别 / 电量
+
+识别到 `device_model=ultra` 后才显示；Pro 即使有同类字段也不渲染。接上支持 PD 电池信息的设备后，
+端口卡会出现电量 chip，端口详情显示：
+
+- 设备电量 %
+- 电池健康 %
+- 电池状态（充电中 / 放电中 / 空闲）
+- 电池温度
+- 设备 VID / PID
+- 线材 / 协议：PPS、USB 速率、E-Marker、最大电压/电流
+- 当前 / 满充容量（原始值；百分比由两者计算，避免单位误读）
+
+![Ultra 专属设备电量](docs/screenshots/ultra-detail.png)
+
+> 目前 Pro 实测 `pd_status=null`；Ultra 实机测试时 5 口空载，所以真实带载电池数据尚未验证。
+> 演示模式里的 Ultra 电池数据是合成的，仅用于验证 UI 和门控。
 
 Pro 可通过「糖码」升级 Ultra；判断高级能力时优先看 license/feature bit，而不是只看型号。
 
@@ -168,6 +187,9 @@ Pro 可通过「糖码」升级 Ultra；判断高级能力时优先看 license/f
   加入 Pro 与 Ultra，列表、端口和聚合功率各自归属，不会把整页写死成某一种型号。
 - **Pro / Ultra 对比**：同时保存一台 Pro 和一台 Ultra 后，设备菜单出现「对比 Pro / Ultra」，
   并列显示实测硬件版本、颜色、固件、当前功率，以及官方屏幕/AI 系统/MCP/糖码差异。
+- **Ultra 专属设备识别**：仅 `device_model=ultra` 时显示充电设备的电量百分比、电池健康度、
+  电池状态/温度、设备 VID/PID 和线材/协议；Pro 上整块隐藏。数据来自 `/metrics.json`
+  的 `pd_status`，需要接上支持 PD 电池信息的设备。
 - **五口明细**：实时 W / V / A、快充协议（PD / PPS / QC / UFCS / VOOC…）、端口状态、
   本次充电时长、本次电量（由设备原始计数换算，±5% 估算）。
 - **扫描并选择设备**：首次打开自动扫描本机 /24 网段；也可以在设备弹窗或发现卡片里

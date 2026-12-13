@@ -221,6 +221,7 @@ function cacheDom() {
   dom.detailW = $("#detailW");
   dom.detailProto = $("#detailProto");
   dom.detailGrid = $("#detailGrid");
+  dom.detailUltra = $("#detailUltra");
   dom.detailClose = $("#detailClose");
   dom.detailSpark = $("#detailSpark");
   dom.detailSparkMeta = $("#detailSparkMeta");
@@ -1314,9 +1315,12 @@ function createPortCard(device, portId) {
   global.className = "pc-global";
   global.textContent = `P${globalId}`;
   global.hidden = !state.multi;
+  const battery = document.createElement("span");
+  battery.className = "pc-ultra-batt";
+  battery.hidden = true;
   const status = document.createElement("span");
   status.className = "pc-state";
-  top.append(name, type, global, status);
+  top.append(name, type, global, battery, status);
 
   const power = document.createElement("span");
   power.className = "pc-power";
@@ -1351,7 +1355,7 @@ function createPortCard(device, portId) {
   li.append(button);
   button.addEventListener("click", () => openDetail(globalId));
 
-  return { globalId, li, button, name, type, global, status, num, proto, sub, energy, time, spark };
+  return { globalId, li, button, name, type, global, battery, status, num, proto, sub, energy, time, spark };
 }
 
 function ensurePortStructure() {
@@ -1434,6 +1438,16 @@ function renderPorts() {
       refs.type.textContent = t((port?.type || portType(portId)) === "A" ? "portTypeA" : "portTypeC");
       refs.status.textContent = stateText(port);
       refs.status.dataset.tone = stateTone(port);
+      const ultraBattery = isUltraDevice(device) ? batteryInfo(port) : null;
+      const showUltraBattery = Boolean(ultraBattery && ultraBattery.percent !== null);
+      refs.battery.hidden = !showUltraBattery;
+      if (showUltraBattery) {
+        refs.battery.textContent = `${ultraBattery.percent}%`;
+        refs.battery.title = `${t("ultraExclusive")} · ${t("ultraDeviceBattery")} ${ultraBattery.percent}%`;
+      } else {
+        refs.battery.textContent = "";
+        refs.battery.removeAttribute("title");
+      }
       refs.num.textContent = port ? powerParts(power) : "—";
       refs.proto.textContent = port ? protocolLabel(port) : "—";
       refs.sub.textContent =
@@ -2300,6 +2314,164 @@ function setRange(range) {
 /* Port detail                                                        */
 /* ------------------------------------------------------------------ */
 
+function isUltraDevice(device) {
+  return String(device?.device?.model || "").toLowerCase() === "ultra";
+}
+
+function pdNumber(pd, ...keys) {
+  for (const key of keys) {
+    const value = Number(pd?.[key]);
+    if (Number.isFinite(value)) return value;
+  }
+  return null;
+}
+
+function batteryInfo(port) {
+  let pd = port?.pdStatus;
+  if (typeof pd === "string") {
+    try {
+      pd = JSON.parse(pd);
+    } catch {
+      pd = null;
+    }
+  }
+  if (!pd || typeof pd !== "object") return null;
+  const present = pdNumber(pd, "battery_present_capacity", "batteryPresentCapacity");
+  const full = pdNumber(pd, "battery_last_full_charge_capacity", "batteryLastFullChargeCapacity");
+  const design = pdNumber(pd, "battery_design_capacity", "batteryDesignCapacity");
+  const explicit = pd.has_battery === true || pd.hasBattery === true;
+  const presentFlag = pd.battery_present === true || pd.batteryPresent === true;
+  if (!explicit && !presentFlag && !(present > 0)) return null;
+  const percent =
+    full > 0 && present >= 0 ? Math.max(0, Math.min(100, Math.round((present / full) * 100))) : null;
+  const health =
+    design > 0 && full > 0 ? Math.max(0, Math.min(100, Math.round((full / design) * 100))) : null;
+  const statusCode = pdNumber(pd, "battery_status", "batteryStatus");
+  const temp = pdNumber(pd, "status_temperature", "statusTemperature", "die_temperature");
+  const manufacturerVid = pdNumber(pd, "manufacturer_vid", "manufacturerVid");
+  const manufacturerPid = pdNumber(pd, "manufacturer_pid", "manufacturerPid");
+  const cableVid = pdNumber(pd, "cable_vid", "cableVid");
+  const cablePid = pdNumber(pd, "cable_pid", "cablePid");
+  const cableSpeed = pdNumber(pd, "cable_usb_highest_speed", "cableUsbHighestSpeed");
+  const cableVoltage = pdNumber(pd, "cable_max_vbus_voltage", "cableMaxVbusVoltage");
+  const cableCurrent = pdNumber(pd, "cable_max_vbus_current", "cableMaxVbusCurrent");
+  return {
+    present,
+    full,
+    design,
+    percent,
+    health,
+    statusCode,
+    temp,
+    manufacturerVid,
+    manufacturerPid,
+    cableVid,
+    cablePid,
+    cableSpeed,
+    cableVoltage,
+    cableCurrent,
+    hasEmarker: pd.has_emarker === true || pd.hasEmarker === true,
+    pps: pd.pps_charging_supported === true || pd.ppsChargingSupported === true,
+  };
+}
+
+function batteryStatusLabel(code) {
+  if (code === 0) return t("batteryCharging");
+  if (code === 1) return t("batteryDischarging");
+  if (code === 2) return t("batteryIdle");
+  return t("batteryUnknown");
+}
+
+function usbSpeedLabel(code) {
+  if (code === 0) return "USB 2.0";
+  if (code === 1) return "USB 3.2 Gen1";
+  if (code === 2) return "USB 3.2/4 Gen2";
+  if (code === 3) return "USB4 Gen3";
+  if (code === 4) return "USB4 Gen4";
+  return "—";
+}
+
+function cableVoltageLabel(code) {
+  if (code === 0) return "20V";
+  if (code === 1) return "30V";
+  if (code === 2) return "40V";
+  if (code === 3) return "50V";
+  return "—";
+}
+
+function cableCurrentLabel(code) {
+  if (code === 1) return "3A";
+  if (code === 2) return "5A";
+  return "—";
+}
+
+function renderUltraDetail(device, port) {
+  const ultra = isUltraDevice(device);
+  dom.detailUltra.hidden = !ultra;
+  dom.detailUltra.replaceChildren();
+  if (!ultra) return;
+
+  const head = document.createElement("div");
+  head.className = "detail-ultra-head";
+  const title = document.createElement("span");
+  title.className = "detail-ultra-title";
+  title.textContent = t("ultraExclusive");
+  const badge = document.createElement("span");
+  badge.className = "detail-ultra-badge";
+  badge.textContent = "ULTRA";
+  head.append(title, badge);
+  dom.detailUltra.append(head);
+
+  const battery = batteryInfo(port);
+  if (!battery) {
+    const note = document.createElement("p");
+    note.className = "detail-ultra-note";
+    note.textContent = t("ultraBatteryHint");
+    dom.detailUltra.append(note);
+    return;
+  }
+
+  const grid = document.createElement("dl");
+  grid.className = "detail-grid detail-ultra-grid";
+  const rows = [];
+  if (battery.percent !== null) {
+    rows.push(detailItem(t("ultraDeviceBattery"), `${battery.percent}%`));
+  }
+  if (battery.health !== null) {
+    rows.push(detailItem(t("ultraBatteryHealth"), `${battery.health}%`));
+  }
+  if (battery.statusCode !== null) {
+    rows.push(detailItem(t("ultraBatteryStatus"), batteryStatusLabel(battery.statusCode)));
+  }
+  if (battery.temp !== null && battery.temp > 0) {
+    rows.push(detailItem(t("ultraBatteryTemp"), `${battery.temp} °C`));
+  }
+  if (battery.manufacturerVid !== null || battery.manufacturerPid !== null) {
+    const vid = battery.manufacturerVid !== null ? `0x${battery.manufacturerVid.toString(16).toUpperCase().padStart(4, "0")}` : "—";
+    const pid = battery.manufacturerPid !== null ? `0x${battery.manufacturerPid.toString(16).toUpperCase().padStart(4, "0")}` : "—";
+    rows.push(detailItem(t("ultraDeviceId"), `${vid} / ${pid}`));
+  }
+  if (battery.pps || battery.cableSpeed !== null || battery.hasEmarker) {
+    const parts = [];
+    if (battery.pps) parts.push("PPS");
+    if (battery.cableSpeed !== null) parts.push(usbSpeedLabel(battery.cableSpeed));
+    if (battery.hasEmarker) parts.push("E-Marker");
+    if (battery.cableVoltage !== null) parts.push(cableVoltageLabel(battery.cableVoltage));
+    if (battery.cableCurrent !== null) parts.push(cableCurrentLabel(battery.cableCurrent));
+    rows.push(detailItem(t("ultraCable"), parts.filter(Boolean).join(" · ") || "—"));
+  }
+  if (battery.full !== null && battery.present !== null) {
+    rows.push(
+      detailItem(
+        t("ultraBatteryCapacity"),
+        `${battery.present} / ${battery.full}`,
+      ),
+    );
+  }
+  grid.append(...rows);
+  dom.detailUltra.append(grid);
+}
+
 function detailItem(label, value, { unavailable = false, title = "" } = {}) {
   const item = document.createElement("div");
   item.className = "detail-item";
@@ -2358,6 +2530,7 @@ function updateDetail() {
     detailItem(t("firmwareState"), port?.state ? String(port.state) : "—", { title: t("firmwareState") }),
   ];
   dom.detailGrid.replaceChildren(...items);
+  renderUltraDetail(device, port);
 
   const store = state.stores.get(deviceKey(device));
   const series = store?.series().find((entry) => entry.id === portId);

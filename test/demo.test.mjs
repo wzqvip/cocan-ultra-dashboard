@@ -27,6 +27,19 @@ test("demoSnapshots creates N distinct devices", () => {
   }
 });
 
+test("Ultra demo exposes PD battery details only on Ultra", () => {
+  const now = 1762483200000;
+  const [pro, ultra] = demoSnapshots(now, 2);
+  assert.equal(pro.device.model, "pro");
+  assert.equal(ultra.device.model, "ultra");
+  assert.ok(pro.ports.every((port) => port.pdStatus === null));
+  const withBattery = ultra.ports.filter((port) => port.pdStatus?.has_battery);
+  assert.ok(withBattery.length > 0);
+  const sample = withBattery[0].pdStatus;
+  assert.ok(sample.battery_last_full_charge_capacity > 0);
+  assert.ok(sample.battery_present_capacity <= sample.battery_last_full_charge_capacity);
+});
+
 test("demo history can be generated per device slot", () => {
   const now = 1762483200000;
   const h0 = demoHistory(now, 3, { index: 0 });

@@ -137,6 +137,34 @@ function demoPort(id, spec, now, phaseElapsed) {
   };
 }
 
+function demoUltraBattery(id, now) {
+  const percent = Math.max(8, Math.min(98, [86, 64, 92, 53, 73][id] + Math.round(2 * Math.sin(now / 7000 + id))));
+  const full = 500;
+  return {
+    has_battery: true,
+    battery_present: true,
+    battery_design_capacity: 520,
+    battery_last_full_charge_capacity: full,
+    battery_present_capacity: Math.round((full * percent) / 100),
+    battery_status: 0,
+    battery_vid: 0x05ac,
+    battery_pid: 0x12a8 + id,
+    manufacturer_vid: 0x05ac,
+    manufacturer_pid: 0x12a8,
+    status_temperature: 29 + id,
+    pd_revision: 3,
+    operating_voltage: 9000,
+    operating_current: 3000,
+    pps_charging_supported: true,
+    has_emarker: true,
+    cable_vid: 0x2e8a,
+    cable_pid: 0x00a1 + id,
+    cable_max_vbus_voltage: 1,
+    cable_max_vbus_current: 2,
+    cable_usb_highest_speed: 3,
+  };
+}
+
 function demoDevice(index) {
   const n = index + 1;
   const isUltra = index === 1;
@@ -162,6 +190,11 @@ export function demoSnapshot(now = Date.now(), options = {}) {
   const ports = [];
   for (let id = 0; id <= 4; id += 1) {
     ports.push(demoPort(id, phase.ports[id], shifted, phaseElapsed));
+  }
+  if (index === 1) {
+    for (const port of ports) {
+      if (port.attached && port.type === "C") port.pdStatus = demoUltraBattery(port.id, now);
+    }
   }
   const powerW = round(
     ports.reduce((sum, p) => sum + p.powerW, 0),
