@@ -201,6 +201,7 @@ function cacheDom() {
   dom.setupDemoLink = $("#setupDemoLink");
   dom.setupDemoTwoLink = $("#setupDemoTwoLink");
   dom.discoveryScanBtn = $("#discoveryScanBtn");
+  dom.discoveryRange = $("#discoveryRange");
   dom.discoveryStatus = $("#discoveryStatus");
   dom.discoveryList = $("#discoveryList");
   dom.manualHost = $("#manualHost");
@@ -232,6 +233,7 @@ function cacheDom() {
   dom.savedSectionTitle = $("#savedSectionTitle");
   dom.savedCount = $("#savedCount");
   dom.deviceScanBtn = $("#deviceScanBtn");
+  dom.deviceScanRange = $("#deviceScanRange");
   dom.deviceScanStatus = $("#deviceScanStatus");
   dom.deviceScanList = $("#deviceScanList");
   dom.deviceManualHost = $("#deviceManualHost");
@@ -975,10 +977,32 @@ function setDiscoveryStatus(key, vars = null) {
   state.discovery.statusVars = vars;
 }
 
+function syncScanRangeInputs(value, source = null) {
+  for (const input of [dom.discoveryRange, dom.deviceScanRange]) {
+    if (!input || input === source) continue;
+    if (document.activeElement !== input) input.value = value;
+  }
+}
+
+function bindScanRangeInput(input) {
+  if (!input) return;
+  const apply = () => {
+    const value = String(input.value || "").trim();
+    saveSettings({ scanRange: value });
+    state.settings = effectiveSettings();
+    syncScanRangeInputs(value, input);
+  };
+  input.addEventListener("change", apply);
+  input.addEventListener("blur", apply);
+}
+
 function renderDiscovery() {
   const visible = discoveryVisible();
   dom.setupCard.hidden = !visible;
   if (!visible) return;
+  if (dom.discoveryRange && document.activeElement !== dom.discoveryRange) {
+    dom.discoveryRange.value = state.settings?.scanRange || "";
+  }
 
   dom.discoveryScanBtn.disabled = state.discovery.scanning;
   dom.discoveryScanBtn.textContent = state.discovery.scanning ? t("scanning") : t("scanLan");
@@ -1008,7 +1032,7 @@ function renderDiscovery() {
     const add = document.createElement("button");
     add.type = "button";
     add.className = "btn btn-primary";
-    add.textContent = t("addAndUse");
+    add.textContent = t("saveAndUse");
     add.addEventListener("click", () => {
       addDeviceEntry(device, { use: true });
     });
@@ -1039,11 +1063,15 @@ function activateDiscovery(autoScan = true) {
 
 async function startDiscoveryScan({ auto = false } = {}) {
   if (state.discovery.scanning) return;
+  const range = String(dom.discoveryRange?.value || state.settings?.scanRange || "").trim();
+  saveSettings({ scanRange: range });
+  state.settings = effectiveSettings();
+  syncScanRangeInputs(range);
   state.discovery.scanning = true;
   setDiscoveryStatus("discoveryScanning");
   renderDiscovery();
   try {
-    const result = await scanLan();
+    const result = await scanLan({ range });
     state.discovery.results = Array.isArray(result?.devices) ? result.devices : [];
     state.discovery.scannedAt = Date.now();
     state.discovery.error = null;
@@ -1054,7 +1082,8 @@ async function startDiscoveryScan({ auto = false } = {}) {
   } catch (error) {
     state.discovery.results = [];
     state.discovery.error = error;
-    setDiscoveryStatus(isProxyError(error) ? "scanProxyMissing" : "discoveryError");
+    if (isProxyError(error)) setDiscoveryStatus("scanProxyMissing");
+    else setDiscoveryStatus("scanFailed", { message: error?.message || t("discoveryError") });
   } finally {
     state.discovery.scanning = false;
     renderDiscovery();
@@ -2560,6 +2589,9 @@ function closeCompareDialog() {
 function renderDeviceDialog() {
   const demo = state.demo;
   const multi = state.deviceDialogMode === "multi";
+  if (dom.deviceScanRange && document.activeElement !== dom.deviceScanRange) {
+    dom.deviceScanRange.value = state.settings?.scanRange || "";
+  }
   for (const button of dom.deviceModeTabs.querySelectorAll(".seg-btn")) {
     button.setAttribute("aria-pressed", String(button.dataset.mode === state.deviceDialogMode));
   }
@@ -2714,7 +2746,7 @@ function renderDeviceDialog() {
     const add = document.createElement("button");
     add.type = "button";
     add.className = "btn btn-soft btn-sm";
-    add.textContent = known ? t("selectedDevice") : t("add");
+    add.textContent = known ? t("savedDevice") : t("saveDevice");
     add.disabled = known;
     add.addEventListener("click", () => addDeviceEntry(device, { use: savedDevices().length === 0 }));
     item.append(text, add);
@@ -2750,18 +2782,28 @@ function closeDeviceDialog() {
 
 async function startDeviceScan() {
   if (state.deviceScan.scanning) return;
+  const range = String(dom.deviceScanRange?.value || state.settings?.scanRange || "").trim();
+  saveSettings({ scanRange: range });
+  state.settings = effectiveSettings();
+  syncScanRangeInputs(range);
   state.deviceScan.scanning = true;
   state.deviceScan.statusKey = "discoveryScanning";
   renderDeviceDialog();
   try {
-    const result = await scanLan();
+    const result = await scanLan({ range });
     state.deviceScan.results = Array.isArray(result?.devices) ? result.devices : [];
     state.deviceScan.statusKey = state.deviceScan.results.length ? "discoveryFound" : "discoveryEmpty";
     state.deviceScan.statusVars = { n: state.deviceScan.results.length };
     state.deviceScan.error = null;
   } catch (error) {
     state.deviceScan.results = [];
-    state.deviceScan.statusKey = isProxyError(error) ? "scanProxyMissing" : "discoveryError";
+    if (isProxyError(error)) {
+      state.deviceScan.statusKey = "scanProxyMissing";
+      state.deviceScan.statusVars = null;
+    } else {
+      state.deviceScan.statusKey = "scanFailed";
+      state.deviceScan.statusVars = { message: error?.message || t("discoveryError") };
+    }
     state.deviceScan.error = error;
   } finally {
     state.deviceScan.scanning = false;
@@ -2882,7 +2924,7 @@ async function startScan() {
   dom.scanList.replaceChildren();
   dom.scanCount.textContent = "";
   try {
-    const result = await scanLan();
+    const result = await scanLan({ range: state.settings?.scanRange || "" });
     const devices = Array.isArray(result?.devices) ? result.devices : [];
     const subnets = Array.isArray(result?.subnets) ? result.subnets : [];
     dom.scanCount.textContent = t("scanSubnets", { n: subnets.length || 0 });
@@ -3327,6 +3369,8 @@ function bindDeviceDialogEvents() {
 /* ------------------------------------------------------------------ */
 
 function bindEvents() {
+  bindScanRangeInput(dom.discoveryRange);
+  bindScanRangeInput(dom.deviceScanRange);
   dom.themeBtn.addEventListener("click", () => {
     const next = state.resolvedTheme === "dark" ? "light" : "dark";
     saveSettings({ theme: next });

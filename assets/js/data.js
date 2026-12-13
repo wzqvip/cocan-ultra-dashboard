@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS = {
   multiHosts: [],
   mode: "auto", // auto | json | prometheus
   apiBase: "", // optional cross-origin local proxy, e.g. http://127.0.0.1:8787
+  scanRange: "", // optional custom CIDR/range(s); empty = local /24
   theme: "auto", // auto | light | dark
   lang: "zh", // zh | en
   intervalMs: 3000,
@@ -68,6 +69,7 @@ function normalizeSettings(input) {
   if (!["auto", "json", "prometheus"].includes(out.mode)) out.mode = "auto";
   if (!["pro", "simple", "meter", "cuktech"].includes(out.view)) out.view = "pro";
   if (typeof out.apiBase !== "string") out.apiBase = "";
+  if (typeof out.scanRange !== "string") out.scanRange = "";
   return out;
 }
 
@@ -292,8 +294,16 @@ export async function probeProxy() {
   return fetchJson("/api/health", { timeoutMs: 3000 });
 }
 
-export async function scanLan() {
-  return fetchJson("/api/scan", { timeoutMs: 25000 });
+export async function scanLan({ range = "" } = {}) {
+  const specs = String(range || "")
+    .split(/[\s,;]+/)
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const params = new URLSearchParams();
+  for (const spec of specs) params.append("subnet", spec);
+  return fetchJson(`/api/scan${params.toString() ? `?${params.toString()}` : ""}`, {
+    timeoutMs: 60000,
+  });
 }
 
 export async function getMulti({ hosts = [], mode } = {}) {

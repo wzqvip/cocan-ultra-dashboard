@@ -236,6 +236,24 @@ HTTP 端点的细节；数据层负责把设备的 `/metrics.json`、Prometheus 
 | `GET /api/multi?hosts=&mode=` | 见「多台聚合」 |
 | `GET /api/multi-history?hosts=&limit=` | 见「多台历史」 |
 
+### 自定义扫描范围
+
+`GET /api/scan` 可带一个或多个 `subnet` 参数：
+
+```text
+/api/scan?subnet=192.168.3.0/24
+/api/scan?subnet=192.168.2.0/24&subnet=192.168.3.0/24
+/api/scan?subnet=192.168.3.20
+/api/scan?subnet=192.168.3.20-192.168.3.30
+/api/scan?subnet=192.168.3.*
+```
+
+- 省略 `subnet` 时扫描本机物理网卡的 /24。
+- 只允许内网 IPv4；最多 2048 个地址。
+- 自定义结果里的 `subnets[]` 为 `{ iface:"custom", base, prefix, cidr, source:"custom" }`；
+  `targets` 是实际扫描地址数。
+- 小范围（≤8 个地址）使用更长超时，适合跨网段/慢设备；大范围并发扫描。
+
 `host` 省略时使用启动参数 `--host` / 环境变量 `DEVICE_HOST`；都没有时返回
 `400 { error: "NO_DEVICE" }`，前端应引导用户输入地址或扫描局域网。
 

@@ -104,6 +104,11 @@
           </div>
           <button type="button" class="btn btn-primary" id="discoveryScanBtn" data-i18n="scanLan">扫描局域网</button>
         </div>
+        <div class="scan-range-row">
+          <label for="discoveryRange" data-i18n="scanRange">扫描范围</label>
+          <input id="discoveryRange" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="192.168.2.0/24, 192.168.3.0/24" data-i18n-placeholder="scanRangePlaceholder">
+        </div>
+        <p class="field-hint" data-i18n="scanRangeHint">留空扫描本机 /24；可填 CIDR、起止 IP 或单个 IP，多个用逗号分隔。</p>
         <p class="scan-status" id="discoveryStatus" role="status"></p>
         <ul class="discovery-list" id="discoveryList"></ul>
         <div class="discovery-manual">
@@ -326,6 +331,7 @@
             <span class="device-count" id="savedCount"></span>
           </div>
           <ul class="device-list" id="savedDeviceList"></ul>
+          <p class="field-hint" data-i18n="savedDevicesHint">设备保存在本浏览器 localStorage，刷新/重开仍会保留。</p>
         </section>
 
         <section class="dlg-section">
@@ -333,6 +339,11 @@
             <h3 class="dlg-section-title" data-i18n="deviceScanHint">扫描局域网</h3>
             <button type="button" class="btn btn-soft btn-sm" id="deviceScanBtn" data-i18n="scanLan">扫描局域网</button>
           </div>
+          <div class="scan-range-row">
+            <label for="deviceScanRange" data-i18n="scanRange">扫描范围</label>
+            <input id="deviceScanRange" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="192.168.2.0/24, 192.168.3.0/24" data-i18n-placeholder="scanRangePlaceholder">
+          </div>
+          <p class="field-hint" data-i18n="scanRangeHint">留空扫描本机 /24；可填 CIDR、起止 IP 或单个 IP，多个用逗号分隔。</p>
           <p class="field-hint" id="deviceScanStatus" role="status"></p>
           <ul class="scan-list" id="deviceScanList"></ul>
         </section>

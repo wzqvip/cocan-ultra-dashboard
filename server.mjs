@@ -381,6 +381,110 @@ function netmaskToPrefix(mask) {
 
 const VIRTUAL_IFACE_RE =
   /(vmware|virtualbox|vethernet|hyper-v|wsl|docker|loopback|tailscale|zerotier|vpn|tap|tun|bluetooth|蓝牙|本地连接\*)/i;
+const MAX_SCAN_HOSTS = 2048;
+
+function ipv4ToInt(ip) {
+  const parts = String(ip || "").split(".");
+  if (parts.length !== 4) return null;
+  let value = 0;
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const n = Number(part);
+    if (n < 0 || n > 255) return null;
+    value = (value * 256 + n) >>> 0;
+  }
+  return value;
+}
+
+function intToIpv4(value) {
+  const n = value >>> 0;
+  return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".");
+}
+
+function isPrivateIpv4(ip) {
+  const value = ipv4ToInt(ip);
+  if (value === null) return false;
+  const a = value >>> 24;
+  const b = (value >>> 16) & 255;
+  return (
+    a === 10 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 169 && b === 254)
+  );
+}
+
+function parseScanSpec(raw) {
+  const text = String(raw || "").trim();
+  if (!text) return null;
+  let spec = text;
+  if (!spec.includes("/") && spec.includes("*")) {
+    spec = `${spec.replace(/\.\*$/, ".0")}/24`;
+  }
+
+  if (spec.includes("/")) {
+    const [ip, prefixText] = spec.split("/");
+    const base = ipv4ToInt(ip);
+    const prefix = Number(prefixText);
+    if (base === null || !Number.isInteger(prefix) || prefix < 0 || prefix > 32) {
+      throw new ApiError("BAD_SCAN_RANGE", `无效 CIDR：${text}`, 400);
+    }
+    const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+    const network = (base & mask) >>> 0;
+    const broadcast = (network | (~mask >>> 0)) >>> 0;
+    const start = prefix >= 31 ? network : network + 1;
+    const end = prefix >= 31 ? broadcast : broadcast - 1;
+    if (start > end) throw new ApiError("BAD_SCAN_RANGE", `CIDR 没有可用地址：${text}`, 400);
+    if (!isPrivateIpv4(intToIpv4(start)) || !isPrivateIpv4(intToIpv4(end))) {
+      throw new ApiError("PUBLIC_SCAN_RANGE", `只允许扫描内网地址：${text}`, 400);
+    }
+    const count = end - start + 1;
+    if (count > MAX_SCAN_HOSTS) {
+      throw new ApiError("SCAN_RANGE_TOO_LARGE", `扫描范围最多 ${MAX_SCAN_HOSTS} 个地址`, 400);
+    }
+    const ips = [];
+    for (let value = start; value <= end; value += 1) ips.push(intToIpv4(value));
+    return { cidr: text, label: text, base: intToIpv4(network), prefix, ips };
+  }
+
+  if (spec.includes("-")) {
+    const [startIp, endIp] = spec.split("-").map((part) => part.trim());
+    const start = ipv4ToInt(startIp);
+    const end = ipv4ToInt(endIp);
+    if (start === null || end === null || start > end) {
+      throw new ApiError("BAD_SCAN_RANGE", `无效 IP 范围：${text}`, 400);
+    }
+    if (!isPrivateIpv4(startIp) || !isPrivateIpv4(endIp)) {
+      throw new ApiError("PUBLIC_SCAN_RANGE", `只允许扫描内网地址：${text}`, 400);
+    }
+    const count = end - start + 1;
+    if (count > MAX_SCAN_HOSTS) {
+      throw new ApiError("SCAN_RANGE_TOO_LARGE", `扫描范围最多 ${MAX_SCAN_HOSTS} 个地址`, 400);
+    }
+    const ips = [];
+    for (let value = start; value <= end; value += 1) ips.push(intToIpv4(value));
+    return { cidr: text, label: text, base: startIp, prefix: null, ips };
+  }
+
+  const value = ipv4ToInt(spec);
+  if (value === null || !isPrivateIpv4(spec)) {
+    throw new ApiError("PUBLIC_SCAN_RANGE", `只允许扫描内网 IPv4 地址：${text}`, 400);
+  }
+  return { cidr: `${spec}/32`, label: spec, base: spec, prefix: 32, ips: [spec] };
+}
+
+function parseScanSpecs(rawSpecs) {
+  const seen = new Set();
+  const specs = [];
+  for (const raw of rawSpecs) {
+    const parsed = parseScanSpec(raw);
+    if (!parsed) continue;
+    const ips = parsed.ips.filter((ip) => !seen.has(ip));
+    for (const ip of ips) seen.add(ip);
+    if (ips.length) specs.push({ ...parsed, ips });
+  }
+  return specs;
+}
 
 function localSubnets() {
   const ranked = [];
@@ -403,37 +507,72 @@ function localSubnets() {
   for (const item of ranked) {
     if (seen.has(item.base)) continue;
     seen.add(item.base);
-    subnets.push({ iface: item.iface, address: item.address, base: item.base });
+    subnets.push({
+      iface: item.iface,
+      address: item.address,
+      base: item.base,
+      prefix: 24,
+      cidr: `${item.base}.0/24`,
+      source: "auto",
+    });
     if (subnets.length >= 4) break;
   }
   const physical = subnets.filter((s) => !VIRTUAL_IFACE_RE.test(s.iface));
   return (physical.length ? physical : subnets).slice(0, 4);
 }
 
-async function scanLan() {
-  const subnets = localSubnets();
+async function scanLan(rawSpecs = []) {
+  const custom = parseScanSpecs(rawSpecs);
+  const subnets = custom.length
+    ? custom.map((spec) => ({
+        iface: "custom",
+        address: null,
+        base: spec.base,
+        prefix: spec.prefix,
+        cidr: spec.cidr,
+        source: "custom",
+      }))
+    : localSubnets();
   const targets = [];
-  for (const subnet of subnets) {
-    for (let i = 1; i <= 254; i += 1) {
-      const ip = `${subnet.base}.${i}`;
-      if (ip !== subnet.address) targets.push(ip);
+  const seen = new Set();
+  if (custom.length) {
+    for (const spec of custom) {
+      for (const ip of spec.ips) {
+        if (seen.has(ip)) continue;
+        seen.add(ip);
+        targets.push(ip);
+      }
+    }
+  } else {
+    for (const subnet of subnets) {
+      for (let i = 1; i <= 254; i += 1) {
+        const ip = `${subnet.base}.${i}`;
+        if (ip === subnet.address) continue;
+        if (seen.has(ip)) continue;
+        seen.add(ip);
+        targets.push(ip);
+      }
     }
   }
+
   const devices = [];
   let cursor = 0;
   const CONCURRENCY = 64;
+  // A single/small custom range is often used for a slow or remote device.
+  const metricsTimeout = targets.length <= 8 ? 15000 : targets.length <= 64 ? 1800 : 900;
+  const rootTimeout = targets.length <= 8 ? 8000 : 1000;
   async function worker() {
     while (cursor < targets.length) {
       const ip = targets[cursor];
       cursor += 1;
       try {
-        const res = await fetchText(`http://${ip}/metrics.json`, 500);
+        const res = await fetchText(`http://${ip}/metrics.json`, metricsTimeout);
         if (!res.ok) continue;
         const data = JSON.parse(res.text);
         if (!data || !Array.isArray(data.ports)) continue;
         let info = null;
         try {
-          const root = await fetchText(`http://${ip}/`, 800);
+          const root = await fetchText(`http://${ip}/`, rootTimeout);
           info = parseInfoHtml(root.text).info;
         } catch {
           /* metrics-only device is still useful */
@@ -455,7 +594,7 @@ async function scanLan() {
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, targets.length) }, worker));
   devices.sort((a, b) => a.ip.localeCompare(b.ip, undefined, { numeric: true }));
-  return { subnets, devices };
+  return { subnets, devices, requested: rawSpecs, targets: targets.length };
 }
 
 /* ------------------------------------------------------------------ */
@@ -586,7 +725,14 @@ async function handleApi(req, res, url) {
   }
 
   if (route === "/api/scan") {
-    const result = await scanLan();
+    const rawSpecs = [
+      ...url.searchParams.getAll("subnet"),
+      url.searchParams.get("range") || "",
+    ]
+      .flatMap((value) => String(value).split(/[\s,;]+/))
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const result = await scanLan(rawSpecs);
     sendJson(res, 200, { ok: true, scannedAt: Date.now(), ...result });
     return;
   }
