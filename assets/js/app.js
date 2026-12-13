@@ -237,6 +237,11 @@ function cacheDom() {
   dom.deviceManualHost = $("#deviceManualHost");
   dom.deviceManualAdd = $("#deviceManualAdd");
   dom.deviceApplyMulti = $("#deviceApplyMulti");
+  dom.compareModelsBtn = $("#compareModelsBtn");
+  dom.compareDialog = $("#compareDialog");
+  dom.compareTable = $("#compareTable");
+  dom.compareClose = $("#compareClose");
+  dom.compareDone = $("#compareDone");
   dom.demoOneLink = $("#demoOneLink");
   dom.demoTwoLink = $("#demoTwoLink");
   dom.settingsDialog = $("#settingsDialog");
@@ -542,6 +547,9 @@ function syncSavedDeviceMeta(devices) {
       psn: snapshot.psn || "",
       model: snapshot.model || "",
       modelLabel: snapshot.modelLabel || "",
+      hwRev: snapshot.hwRev || "",
+      color: snapshot.color || "",
+      esp32Version: snapshot.esp32Version || "",
       lastSeen: Number(device.fetchedAt) || Date.now(),
     };
     const existing = savedDevices().find((item) => item.host === host);
@@ -1062,6 +1070,9 @@ function addDeviceEntry(device, { use = false } = {}) {
     psn: device.psn || "",
     model: device.model || "",
     modelLabel: device.modelLabel || "",
+    hwRev: device.hwRev || "",
+    color: device.color || "",
+    esp32Version: device.esp32Version || "",
     lastSeen: Date.now(),
   });
   state.settings = effectiveSettings();
@@ -2416,6 +2427,136 @@ function deviceDialogVisibleList() {
   return savedDevices();
 }
 
+function compareCandidates() {
+  const list = state.demo ? deviceDialogVisibleList() : savedDevices();
+  return {
+    list,
+    pro: list.find((device) => device.model === "pro") || null,
+    ultra: list.find((device) => device.model === "ultra") || null,
+  };
+}
+
+function liveSnapshotFor(host) {
+  return state.devices.find((device) => device.host === host) || null;
+}
+
+function compareColorLabel(color) {
+  if (color === "white") return t("colorWhite");
+  if (color === "gray") return t("colorGray");
+  return color || "—";
+}
+
+function compareCell(text) {
+  const td = document.createElement("td");
+  td.textContent = text || "—";
+  return td;
+}
+
+function compareRow(label, proValue, ultraValue) {
+  const tr = document.createElement("tr");
+  const th = document.createElement("th");
+  th.scope = "row";
+  th.textContent = label;
+  tr.append(th, compareCell(proValue), compareCell(ultraValue));
+  return tr;
+}
+
+function compareSection(label) {
+  const tr = document.createElement("tr");
+  tr.className = "compare-section";
+  const th = document.createElement("th");
+  th.colSpan = 3;
+  th.textContent = label;
+  tr.append(th);
+  return tr;
+}
+
+function renderCompareTable() {
+  const { pro, ultra } = compareCandidates();
+  dom.compareTable.replaceChildren();
+  if (!pro || !ultra) {
+    const empty = document.createElement("p");
+    empty.className = "device-empty";
+    empty.textContent = t("noSavedDevices");
+    dom.compareTable.append(empty);
+    return;
+  }
+  const proLive = liveSnapshotFor(pro.host);
+  const ultraLive = liveSnapshotFor(ultra.host);
+
+  const table = document.createElement("table");
+  table.className = "compare-table";
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  const blank = document.createElement("th");
+  blank.scope = "col";
+  const proHead = document.createElement("th");
+  proHead.scope = "col";
+  proHead.textContent = "Pro";
+  const ultraHead = document.createElement("th");
+  ultraHead.scope = "col";
+  ultraHead.textContent = "Ultra";
+  headRow.append(blank, proHead, ultraHead);
+  thead.append(headRow);
+  const tbody = document.createElement("tbody");
+
+  tbody.append(compareSection(t("cmpMeasured")));
+  tbody.append(
+    compareRow(
+      t("cmpDevice"),
+      proLive?.device?.name || pro.name || "Pro",
+      ultraLive?.device?.name || ultra.name || "Ultra",
+    ),
+    compareRow(
+      t("cmpHw"),
+      proLive?.device?.hwRev || pro.hwRev || "—",
+      ultraLive?.device?.hwRev || ultra.hwRev || "—",
+    ),
+    compareRow(
+      t("cmpColor"),
+      compareColorLabel(proLive?.device?.color || pro.color),
+      compareColorLabel(ultraLive?.device?.color || ultra.color),
+    ),
+    compareRow(
+      t("cmpFirmware"),
+      proLive?.device?.esp32Version || pro.esp32Version || proLive?.system?.appVersion || "—",
+      ultraLive?.device?.esp32Version ||
+        ultra.esp32Version ||
+        ultraLive?.system?.appVersion ||
+        "—",
+    ),
+    compareRow(
+      t("cmpPower"),
+      proLive ? fmtWatts(Number(proLive.totals?.powerW)) : "—",
+      ultraLive ? fmtWatts(Number(ultraLive.totals?.powerW)) : "—",
+    ),
+  );
+
+  tbody.append(compareSection(t("cmpOfficial")));
+  tbody.append(
+    compareRow(t("cmpScreen"), t("cmpProScreen"), t("cmpUltraScreen")),
+    compareRow(t("cmpAi"), t("cmpProAi"), t("cmpUltraAi")),
+    compareRow(t("cmpMcp"), t("cmpSupported"), t("cmpSupported")),
+    compareRow(t("cmpUpgrade"), t("cmpProUpgrade"), t("cmpNone")),
+  );
+  table.append(thead, tbody);
+  dom.compareTable.append(table);
+}
+
+function openCompareDialog() {
+  const { pro, ultra } = compareCandidates();
+  if (!pro || !ultra) return;
+  closeDeviceDialog();
+  renderCompareTable();
+  if (typeof dom.compareDialog.showModal === "function") dom.compareDialog.showModal();
+  else dom.compareDialog.setAttribute("open", "");
+}
+
+function closeCompareDialog() {
+  if (typeof dom.compareDialog.close === "function") dom.compareDialog.close();
+  else dom.compareDialog.removeAttribute("open");
+}
+
 function renderDeviceDialog() {
   const demo = state.demo;
   const multi = state.deviceDialogMode === "multi";
@@ -2423,6 +2564,8 @@ function renderDeviceDialog() {
     button.setAttribute("aria-pressed", String(button.dataset.mode === state.deviceDialogMode));
   }
   const list = deviceDialogVisibleList();
+  const comparison = compareCandidates();
+  dom.compareModelsBtn.hidden = !comparison.pro || !comparison.ultra;
   const headingKey = demo ? "demoDevicesHeading" : "savedDevices";
   dom.savedSectionTitle.dataset.i18n = headingKey;
   dom.savedSectionTitle.textContent = t(headingKey);
@@ -3141,6 +3284,12 @@ function bindDeviceDialogEvents() {
   dom.deviceDialogDone.addEventListener("click", closeDeviceDialog);
   dom.deviceDialog.addEventListener("click", (event) => {
     if (event.target === dom.deviceDialog) closeDeviceDialog();
+  });
+  dom.compareModelsBtn.addEventListener("click", openCompareDialog);
+  dom.compareClose.addEventListener("click", closeCompareDialog);
+  dom.compareDone.addEventListener("click", closeCompareDialog);
+  dom.compareDialog.addEventListener("click", (event) => {
+    if (event.target === dom.compareDialog) closeCompareDialog();
   });
   dom.deviceModeTabs.addEventListener("click", (event) => {
     const button = event.target.closest(".seg-btn");

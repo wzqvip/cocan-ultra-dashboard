@@ -43,6 +43,9 @@ function cleanDevices(list) {
       psn: typeof item.psn === "string" ? item.psn : "",
       model: typeof item.model === "string" ? item.model : "",
       modelLabel: typeof item.modelLabel === "string" ? item.modelLabel : "",
+      hwRev: typeof item.hwRev === "string" ? item.hwRev : "",
+      color: typeof item.color === "string" ? item.color : "",
+      esp32Version: typeof item.esp32Version === "string" ? item.esp32Version : "",
       lastSeen: Number.isFinite(item.lastSeen) ? item.lastSeen : null,
     });
   }
@@ -112,6 +115,9 @@ export function upsertDevice(device) {
     psn: typeof device.psn === "string" ? device.psn : "",
     model: typeof device.model === "string" ? device.model : "",
     modelLabel: typeof device.modelLabel === "string" ? device.modelLabel : "",
+    hwRev: typeof device.hwRev === "string" ? device.hwRev : "",
+    color: typeof device.color === "string" ? device.color : "",
+    esp32Version: typeof device.esp32Version === "string" ? device.esp32Version : "",
     lastSeen: Number.isFinite(device.lastSeen) ? device.lastSeen : Date.now(),
   };
   const devices = current.devices.filter((d) => d.host !== host);
@@ -135,7 +141,7 @@ export function updateDeviceMeta(host, meta = {}) {
   const prev = current.devices[index];
   const next = { ...prev };
   let metadataChanged = false;
-  for (const key of ["name", "psn", "model", "modelLabel"]) {
+  for (const key of ["name", "psn", "model", "modelLabel", "hwRev", "color", "esp32Version"]) {
     const value = typeof meta[key] === "string" ? meta[key].trim() : "";
     if (value && value !== prev[key]) {
       next[key] = value;
@@ -271,15 +277,15 @@ function buildQuery(params) {
 }
 
 export async function getSnapshot({ host, mode } = {}) {
-  return fetchJson(`/api/snapshot${buildQuery({ host, mode })}`);
+  return fetchJson(`/api/snapshot${buildQuery({ host, mode })}`, { timeoutMs: 35000 });
 }
 
 export async function getHistory({ host, limit = 180 } = {}) {
-  return fetchJson(`/api/history${buildQuery({ host, limit })}`, { timeoutMs: 12000 });
+  return fetchJson(`/api/history${buildQuery({ host, limit })}`, { timeoutMs: 20000 });
 }
 
 export async function getInfo({ host } = {}) {
-  return fetchJson(`/api/info${buildQuery({ host })}`, { timeoutMs: 6000 });
+  return fetchJson(`/api/info${buildQuery({ host })}`, { timeoutMs: 20000 });
 }
 
 export async function probeProxy() {
@@ -294,7 +300,7 @@ export async function getMulti({ hosts = [], mode } = {}) {
   const list = [...new Set(hosts.filter(Boolean))];
   if (!list.length) throw new Error("没有选择设备");
   return fetchJson(`/api/multi${buildQuery({ hosts: list.join(","), mode })}`, {
-    timeoutMs: 25000,
+    timeoutMs: 40000,
   });
 }
 
@@ -302,7 +308,7 @@ export async function getMultiHistory({ hosts = [], limit = 180 } = {}) {
   const list = [...new Set(hosts.filter(Boolean))];
   if (!list.length) throw new Error("没有选择设备");
   return fetchJson(`/api/multi-history${buildQuery({ hosts: list.join(","), limit })}`, {
-    timeoutMs: 30000,
+    timeoutMs: 45000,
   });
 }
 

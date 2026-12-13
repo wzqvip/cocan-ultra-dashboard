@@ -144,6 +144,8 @@ function demoDevice(index) {
     ...DEMO_DEVICE,
     model: isUltra ? "ultra" : "pro",
     modelLabel: isUltra ? "AI 小电拼 Ultra（CP-02）" : "AI 小电拼 Pro（CP-02）",
+    color: isUltra ? "gray" : "white",
+    hwRev: isUltra ? "MP1" : "MP0",
     psn: `CP02-DEMO-000${n}`,
     name: `CP02-DEMO-0${n}`,
     mdnsHostname: `cp02-demo${n}.local`,

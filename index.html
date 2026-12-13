@@ -351,8 +351,31 @@
         <a class="btn btn-ghost" id="demoOneLink" href="?demo=1" data-i18n="demoOne">演示 1 台</a>
         <a class="btn btn-ghost" id="demoTwoLink" href="?demo=2" data-i18n="demoTwo">演示 2 台</a>
         <span class="spacer" aria-hidden="true"></span>
+        <button type="button" class="btn btn-soft" id="compareModelsBtn" data-i18n="compareModels" hidden>对比 Pro / Ultra</button>
         <button type="button" class="btn btn-primary" id="deviceApplyMulti" data-i18n="applyMulti" hidden>应用多选</button>
         <button type="button" class="btn btn-ghost" id="deviceDialogDone" data-i18n="close">关闭</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- Pro / Ultra comparison -->
+  <dialog class="dialog device-dialog compare-dialog" id="compareDialog" aria-labelledby="compareTitle">
+    <div class="device-form">
+      <header class="dialog-head">
+        <h2 class="card-title" id="compareTitle" data-i18n="compareTitle">Pro / Ultra 对比</h2>
+        <button type="button" class="icon-btn" id="compareClose" aria-label="关闭" data-i18n-aria="close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18"/>
+          </svg>
+        </button>
+      </header>
+      <div class="dialog-body">
+        <p class="dialog-note" data-i18n="compareNote">实测项来自本机快照；官方项按 CANDYSIGN 对比表。</p>
+        <div class="compare-table-wrap" id="compareTable"></div>
+      </div>
+      <footer class="dialog-foot">
+        <span class="spacer" aria-hidden="true"></span>
+        <button type="button" class="btn btn-ghost" id="compareDone" data-i18n="close">关闭</button>
       </footer>
     </div>
   </dialog>

@@ -104,15 +104,16 @@ GitHub Pages 上已经编译部署好的在线网页（点击图片或下面链�
 
 ## 已验证设备
 
-目前只对 **CP-02 Pro** 做了实机测试；其他型号没有硬件，不能声称已实测。
+目前对 **CP-02 Pro** 和 **CP-02 Ultra** 都做了实机读取；Ultra 测试时 5 口均空载，未做带载 PD/Premium Kit 验证。
 
 | 设备 | 状态 |
 | --- | --- |
 | **CP-02 Pro**（固件 2.2.0，ESP32-C3，SW3566 0.3.36，FPGA 0.2.9，hw MP0，160W 4C1A） | ✅ 实机验证：单台、扫描、多台（同设备双别名）、Pro/Ultra 混用演示、局域网数据、Prometheus、历史、设置、响应式 |
-| CP-02 Ultra | ⚠️ 未实机验证；按官方对比表/feature bit 适配，型号会显示 Ultra |
+| **CP-02 Ultra**（固件 2.2.0，hw MP1，灰色，160W 4C1A） | ✅ 实机读取过身份/快照，型号 `ultra`、hw MP1、颜色 gray；空载时 `pd_status=null`；设备 HTTP 响应偶尔较慢，需重试 |
 | CP-02S / Core / Mirror（CP-03） | ❌ 未验证；CP-02S 的屏显/待机/整点报时不在此项目范围 |
 
-> 因此“测试了 CP-02”具体指 **CP-02 Pro / 2.2.0**；Ultra 的 Premium Kit 等能力没有被实机验证。
+> 测试设备的 PSN / MAC 不写入仓库；文档只保留型号、硬件版本、颜色等非敏感差异。
+
 
 ## Pro / Ultra 对比与适配
 
@@ -128,6 +129,24 @@ Ultra 多了 Premium Kit、状态屏颜色和 SKU 权益；**龙虾服务 / MCP 
 | 糖码升级 | 可升级 Ultra | — | 能力判断优先看 license/feature bit，不只看 `device_model` |
 | 型号显示 | `AI 小电拼 Pro` | `AI 小电拼 Ultra` | 从设备 `device_model` 自动读取，并同步已保存设备 |
 | 混用多台 | ✅ | ✅ | 每台独立判断；P0–P4、P5–P9… |
+
+### 实测差异（2026-12）
+
+| 实测项 | Pro | Ultra |
+| --- | --- | --- |
+| `device_model` | `pro` | `ultra` |
+| `hw_rev` | MP0 | **MP1** |
+| `product_color` | white | **gray** |
+| 固件 / MCU / FPGA | 2.2.0 / 0.3.36 / 0.2.9 | 相同 |
+| 端口 / 标称 | 5 口 / 160W | 相同 |
+| 空载 `/metrics.json` `pd_status` | null | null（未接负载，不能据此判断带载能力） |
+
+两款设备都支持 `device_model` 自动识别、Pro/Ultra 徽标和多台混用。设备菜单里加入一台 Pro 和一台 Ultra 后，
+底部会出现 **「对比 Pro / Ultra」**，同时列出本机实测项和官方差异：
+
+![Pro / Ultra 对比](docs/screenshots/compare.png)
+
+Pro 可通过「糖码」升级 Ultra；判断高级能力时优先看 license/feature bit，而不是只看型号。
 
 更细的适配、feature bit 和未验证范围见 [docs/PRO-ULTRA.md](docs/PRO-ULTRA.md)。
 
@@ -147,6 +166,8 @@ Ultra 多了 Premium Kit、状态屏颜色和 SKU 权益；**龙虾服务 / MCP 
 - **实时总览**：总功率、在充口数、本次累计电量、DC 输入母线电压、开机时长。
 - **Pro / Ultra 混用**：每台设备按 `device_model` 自动显示 **Pro** 或 **Ultra**；多台模式可同时
   加入 Pro 与 Ultra，列表、端口和聚合功率各自归属，不会把整页写死成某一种型号。
+- **Pro / Ultra 对比**：同时保存一台 Pro 和一台 Ultra 后，设备菜单出现「对比 Pro / Ultra」，
+  并列显示实测硬件版本、颜色、固件、当前功率，以及官方屏幕/AI 系统/MCP/糖码差异。
 - **五口明细**：实时 W / V / A、快充协议（PD / PPS / QC / UFCS / VOOC…）、端口状态、
   本次充电时长、本次电量（由设备原始计数换算，±5% 估算）。
 - **扫描并选择设备**：首次打开自动扫描本机 /24 网段，列出发现的小电拼（名称 / PSN / 主机 / RSSI），
@@ -185,6 +206,10 @@ macOS / Linux 用 `./start.sh`。
 **不知道设备地址？** 直接 `node server.mjs` 启动，打开页面后会自动扫描局域网；
 在“设备”弹窗里选择发现的小电拼即可。也可以手动输入 IP、mDNS 主机名，或一次勾选多台
 进入 **多台监看**（2 台就是 P0–P9，N 台依此类推）。
+
+> 扫描只覆盖本机网卡的 /24 段；如果 Pro 和 Ultra 在不同网段（例如 `192.168.2.x` 与
+> `192.168.3.x`），扫描不到时在设备弹窗里手动填 IP / `.local` 主机名。
+> Ultra 的 HTTP 服务偶尔响应很慢，首次读取可能需要等待或在页面点“重试”。
 
 > `.local` 主机名依赖 mDNS。部分 Windows 机器没装 Bonjour，解析不了 `.local`，
 > 这时用路由器后台看到的 IP 即可；扫描功能也会直接返回 IP。

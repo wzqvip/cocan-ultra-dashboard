@@ -147,7 +147,7 @@ async function fetchText(url, timeoutMs = 5000) {
   return { ok: res.ok, status: res.status, text, contentType: res.headers.get("content-type") || "" };
 }
 
-async function getIdentity(target, { timeoutMs = 5000, useCache = true } = {}) {
+async function getIdentity(target, { timeoutMs = 15000, useCache = true } = {}) {
   const cached = identityCache.get(target.host);
   if (useCache && cached && Date.now() - cached.at < 600000) return cached;
   const res = await fetchText(`${target.base}/`, timeoutMs);
@@ -165,7 +165,7 @@ async function fetchMetricsRaw(target, mode) {
   for (const kind of attempts) {
     const url = kind === "json" ? `${target.base}/metrics.json` : `${target.base}/metrics`;
     try {
-      const res = await fetchText(url, 4500);
+      const res = await fetchText(url, 15000);
       if (!res.ok) {
         lastError = new ApiError("DEVICE_HTTP", `/metrics 返回 ${res.status}`, 502);
         continue;
@@ -328,7 +328,7 @@ async function buildMultiHistory(hostList, limit) {
   const results = await mapLimit(hosts, 3, async (host) => {
     try {
       const target = resolveTarget(host);
-      const res = await fetchText(`${target.base}/porthistoryz?limit=${limit}`, 6000);
+      const res = await fetchText(`${target.base}/porthistoryz?limit=${limit}`, 15000);
       if (!res.ok) throw new ApiError("DEVICE_HTTP", `历史接口返回 ${res.status}`, 502);
       const payload = JSON.parse(res.text);
       return {
@@ -617,7 +617,7 @@ async function handleApi(req, res, url) {
   if (route === "/api/history") {
     const target = resolveTarget(hostParam || opts.host);
     const limit = Math.max(2, Math.min(Number(url.searchParams.get("limit")) || 180, 720));
-    const res2 = await fetchText(`${target.base}/porthistoryz?limit=${limit}`, 6000);
+    const res2 = await fetchText(`${target.base}/porthistoryz?limit=${limit}`, 15000);
     if (!res2.ok) throw new ApiError("DEVICE_HTTP", `历史接口返回 ${res2.status}`, 502);
     let payload;
     try {
